@@ -119,16 +119,9 @@
         };
 
         // --- DADOS MOCKADOS ---
-        const initialMembros = [
-          { id: 1, nome: 'João Batista da Silva', dataNascimento: '1985-05-15', estadoCivil: 'Casado', telefone: '(11) 98765-4321', ministerio: 'Louvor', celula: 'Esperança', status: 'Membro', batizado: true },
-          { id: 2, nome: 'Maria Oliveira Souza', dataNascimento: '1992-10-20', estadoCivil: 'Solteira', telefone: '(11) 91234-5678', ministerio: 'Infantil', celula: 'Alegria', status: 'Batizado', batizado: true },
-          { id: 3, nome: 'Carlos Pereira Nunes', dataNascimento: '2001-02-10', estadoCivil: 'Solteiro', telefone: '(11) 99887-7665', ministerio: 'Jovens', celula: 'Fé', status: 'Novo Convertido', batizado: false },
-        ];
+        const initialMembros = [];
 
-        const initialAcolhimentos = [
-          { id: 1, nome: 'Ana Clara Dias', bairro: 'Centro', whatsapp: '(11) 95555-4444', idade: 28, primeiraVez: true, batizado: false, visitouPg: false, status: 'Em acompanhamento', data: '2026-04-28' },
-          { id: 2, nome: 'Roberto Fernandes', bairro: 'Jardim Aurora', whatsapp: '(11) 94444-3333', idade: 45, primeiraVez: true, batizado: true, visitouPg: true, status: 'Visitante', data: '2026-04-30' },
-        ];
+        const initialAcolhimentos = [];
 
         function App() {
           const [activeTab, setActiveTab] = useState('dashboard');
@@ -154,7 +147,30 @@
             { id: 'usuarios', label: 'Usuários', icon: Settings },
           ];
 
-          const DashboardView = () => (
+          const DashboardView = () => {
+            const totalMembros = membros.length;
+            const novosConvertidos = acolhimentos.filter(a => a.status === 'Novo Convertido' || a.status === 'Em acompanhamento').length;
+            const batizadosCount = membros.filter(m => ['Batizado', 'Membro', 'Pastor', 'Presbítero', 'Diácono'].includes(m.status) || m.dataBatismo).length;
+            const porcentagemBatizados = totalMembros > 0 ? Math.round((batizadosCount / totalMembros) * 100) + '%' : '0%';
+            const visitantesMes = acolhimentos.filter(a => a.status === 'Visitante').length;
+
+            const ministeriosCount = membros.reduce((acc, membro) => {
+              if (membro.ministerio) {
+                acc[membro.ministerio] = (acc[membro.ministerio] || 0) + 1;
+              }
+              return acc;
+            }, {});
+            
+            const ministeriosStats = Object.entries(ministeriosCount)
+              .map(([nome, count]) => ({
+                nome,
+                count,
+                percent: totalMembros > 0 ? Math.round((count / totalMembros) * 100) : 0
+              }))
+              .sort((a, b) => b.count - a.count)
+              .slice(0, 4);
+
+            return (
             <div className="space-y-6 animate-in slide-in-from-bottom-4">
               <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
@@ -169,10 +185,10 @@
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-                <StatCard title="Total de Membros" value={membros.length + 142} icon={Users} color="bg-[#AB3335]" />
-                <StatCard title="Novos Convertidos" value={12} icon={UserPlus} color="bg-[#E16124]" trend="+3 esse mês" />
-                <StatCard title="Batizados" value="85%" icon={Droplet} color="bg-[#F8B96A]" textDark />
-                <StatCard title="Visitantes (Mês)" value={28} icon={HeartHandshake} color="bg-[#F7E68C]" textDark />
+                <StatCard title="Total de Membros" value={totalMembros} icon={Users} color="bg-[#AB3335]" />
+                <StatCard title="Novos Convertidos" value={novosConvertidos} icon={UserPlus} color="bg-[#E16124]" />
+                <StatCard title="Batizados" value={porcentagemBatizados} icon={Droplet} color="bg-[#F8B96A]" textDark />
+                <StatCard title="Visitantes (Mês)" value={visitantesMes} icon={HeartHandshake} color="bg-[#F7E68C]" textDark />
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -184,7 +200,10 @@
                     </button>
                   </div>
                   <div className="space-y-4">
-                    {acolhimentos.map(ac => (
+                    {acolhimentos.length === 0 ? (
+                      <div className="text-center py-6 text-gray-500">Nenhum acolhimento registado.</div>
+                    ) : (
+                      acolhimentos.slice(0, 5).map(ac => (
                       <div key={ac.id} className="flex items-center justify-between p-4 rounded-xl border border-gray-50 hover:border-[#F8B96A] hover:shadow-sm transition-all bg-gray-50/50">
                         <div className="flex items-center gap-4">
                           <div className="w-10 h-10 rounded-full bg-[#FFF8E1] text-[#E16124] flex items-center justify-center font-bold">
@@ -197,19 +216,17 @@
                         </div>
                         <StatusBadge status={ac.status} />
                       </div>
-                    ))}
+                    )))}
                   </div>
                 </div>
 
                 <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
                   <h3 className="text-lg font-bold text-gray-800 mb-6">Membros por Ministério</h3>
                   <div className="space-y-4">
-                    {[
-                      { nome: 'Louvor', count: 45, percent: 80 },
-                      { nome: 'Infantil', count: 32, percent: 60 },
-                      { nome: 'Jovens', count: 68, percent: 90 },
-                      { nome: 'Ação Social', count: 15, percent: 30 },
-                    ].map((min, i) => (
+                    {ministeriosStats.length === 0 ? (
+                      <div className="text-center py-6 text-gray-500 text-sm">Nenhum membro vinculado a ministérios.</div>
+                    ) : (
+                      ministeriosStats.map((min, i) => (
                       <div key={i}>
                         <div className="flex justify-between text-sm mb-1">
                           <span className="font-medium text-gray-700">{min.nome}</span>
@@ -219,12 +236,13 @@
                           <div className="bg-[#AB3335] h-2 rounded-full" style={{ width: `${min.percent}%` }}></div>
                         </div>
                       </div>
-                    ))}
+                    )))}
                   </div>
                 </div>
               </div>
             </div>
-          );
+            );
+          };
 
           const StatCard = ({ title, value, icon: Icon, color, trend, textDark = false }) => (
             <div className={`${color} rounded-2xl p-6 shadow-md relative overflow-hidden group`}>
