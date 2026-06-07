@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Igreja Betesda Central - Sistema</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Babel para compilar o React no navegador -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        .animate-spin-slow { animation: spin 3s linear infinite; }
+        @keyframes scale-in-center {
+            0% { transform: scale(0.95); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .scale-in-center { animation: scale-in-center 0.2s cubic-bezier(0.250, 0.460, 0.450, 0.940) both; }
+        
+        /* Ajuste para animações do Tailwind */
+        @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slide-in-bottom { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-in.fade-in { animation: fade-in 0.3s ease-out; }
+        .animate-in.slide-in-from-bottom-4 { animation: slide-in-bottom 0.5s ease-out; }
+        .animate-in.slide-in-from-bottom-5 { animation: slide-in-bottom 0.3s ease-out; }
+    </style>
+</head>
+<body class="bg-gray-50 antialiased text-gray-900">
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect } from 'https://esm.sh/react@18.2.0';
+        import { createRoot } from 'https://esm.sh/react-dom@18.2.0/client';
+        import { 
+          LayoutDashboard, UserPlus, Users, Droplet, BookOpen, 
+          Home, BarChart3, Settings, Menu, X, Search, Filter, 
+          Download, MoreVertical, CheckCircle, Clock, MapPin, 
+          Phone, Calendar, HeartHandshake, Shield, FileText, ChevronRight
+        } from 'https://esm.sh/lucide-react@0.292.0';
+
+        // --- COMPONENTES UI REUTILIZÁVEIS ---
+        const Input = ({ label, type = "text", required, ...props }) => (
+          <div className="flex flex-col gap-1.5 w-full">
+            <label className="text-sm font-medium text-gray-700">
+              {label} {required && <span className="text-red-500">*</span>}
+            </label>
+            <input 
+              type={type} 
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#AB3335] focus:border-[#AB3335] outline-none transition-all w-full shadow-sm" 
+              required={required}
+              {...props} 
+            />
+          </div>
+        );
+
+        const Select = ({ label, options, required, ...props }) => (
+          <div className="flex flex-col gap-1.5 w-full">
+            <label className="text-sm font-medium text-gray-700">
+              {label} {required && <span className="text-red-500">*</span>}
+            </label>
+            <select 
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#AB3335] focus:border-[#AB3335] outline-none transition-all w-full shadow-sm bg-white" 
+              required={required}
+              {...props}
+            >
+              <option value="">Selecione...</option>
+              {options.map((opt, i) => (
+                <option key={i} value={opt}>{opt}</option>
+              ))}
+            </select>
+          </div>
+        );
+
+        const Checkbox = ({ label, ...props }) => (
+          <label className="flex items-center gap-2 cursor-pointer p-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+            <input type="checkbox" className="w-4 h-4 text-[#AB3335] rounded focus:ring-[#AB3335]" {...props} />
+            <span className="text-sm font-medium text-gray-700">{label}</span>
+          </label>
+        );
+
+        const StatusBadge = ({ status }) => {
+          const styles = {
+            'visitante': 'bg-gray-100 text-gray-700 border-gray-200',
+            'novo convertido': 'bg-[#FFF3E0] text-[#E16124] border-[#FFE0B2]',
+            'em acompanhamento': 'bg-[#FFF8E1] text-[#F8B96A] border-[#FFECB3]',
+            'membro': 'bg-[#FBE9E9] text-[#AB3335] border-[#F4CACA]',
+            'batizado': 'bg-blue-50 text-blue-700 border-blue-200',
+            'inativo': 'bg-red-50 text-red-600 border-red-200',
+          };
+          const badgeStyle = styles[status?.toLowerCase()] || styles['visitante'];
+
+          return (
+            <span className={`px-2.5 py-1 text-xs font-semibold rounded-full border ${badgeStyle} flex items-center w-max gap-1`}>
+              <div className={`w-1.5 h-1.5 rounded-full currentColor bg-current`}></div>
+              {status || 'Desconhecido'}
+            </span>
+          );
+        };
+
+        const Modal = ({ isOpen, onClose, title, children }) => {
+          if (!isOpen) return null;
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+              <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col scale-in-center">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/50">
+                  <h2 className="text-xl font-bold text-[#AB3335]">{title}</h2>
+                  <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors">
+                    <X size={20} />
+                  </button>
+                </div>
+                <div className="p-6 overflow-y-auto">
+                  {children}
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        // --- DADOS MOCKADOS ---
+        const initialMembros = [
+          { id: 1, nome: 'João Batista da Silva', dataNascimento: '1985-05-15', estadoCivil: 'Casado', telefone: '(11) 98765-4321', ministerio: 'Louvor', celula: 'Esperança', status: 'Membro', batizado: true },
+          { id: 2, nome: 'Maria Oliveira Souza', dataNascimento: '1992-10-20', estadoCivil: 'Solteira', telefone: '(11) 91234-5678', ministerio: 'Infantil', celula: 'Alegria', status: 'Batizado', batizado: true },
+          { id: 3, nome: 'Carlos Pereira Nunes', dataNascimento: '2001-02-10', estadoCivil: 'Solteiro', telefone: '(11) 99887-7665', ministerio: 'Jovens', celula: 'Fé', status: 'Novo Convertido', batizado: false },
+        ];
+
+        const initialAcolhimentos = [
+          { id: 1, nome: 'Ana Clara Dias', bairro: 'Centro', whatsapp: '(11) 95555-4444', idade: 28, primeiraVez: true, batizado: false, visitouPg: false, status: 'Em acompanhamento', data: '2026-04-28' },
+          { id: 2, nome: 'Roberto Fernandes', bairro: 'Jardim Aurora', whatsapp: '(11) 94444-3333', idade: 45, primeiraVez: true, batizado: true, visitouPg: true, status: 'Visitante', data: '2026-04-30' },
+        ];
+
+        function App() {
+          const [activeTab, setActiveTab] = useState('dashboard');
+          const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+          const [toast, setToast] = useState(null);
+
+          const [membros, setMembros] = useState(initialMembros);
+          const [acolhimentos, setAcolhimentos] = useState(initialAcolhimentos);
+
+          const showToast = (msg, type = 'success') => {
+            setToast({ msg, type });
+            setTimeout(() => setToast(null), 3000);
+          };
+
+          const menuItems = [
+            { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+            { id: 'acolhimento', label: 'Acolhimento', icon: HeartHandshake },
+            { id: 'membros', label: 'Membros', icon: Users },
+            { id: 'batismo', label: 'Batismo', icon: Droplet },
+            { id: 'ministerios', label: 'Ministérios', icon: BookOpen },
+            { id: 'celulas', label: 'Células / PG', icon: Home },
+            { id: 'relatorios', label: 'Relatórios', icon: BarChart3 },
+            { id: 'usuarios', label: 'Usuários', icon: Settings },
+          ];
+
+          const DashboardView = () => (
+            <div className="space-y-6 animate-in slide-in-from-bottom-4">
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                  <h1 className="text-2xl font-bold text-gray-800">Visão Geral</h1>
+                  <p className="text-gray-500">Acompanhe os números da Igreja Betesda Central</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-medium text-gray-500 bg-white px-3 py-1.5 rounded-full shadow-sm border border-gray-100">
+                    Atualizado em: {new Date().toLocaleDateString('pt-BR')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+                <StatCard title="Total de Membros" value={membros.length + 142} icon={Users} color="bg-[#AB3335]" />
+                <StatCard title="Novos Convertidos" value={12} icon={UserPlus} color="bg-[#E16124]" trend="+3 esse mês" />
+                <StatCard title="Batizados" value="85%" icon={Droplet} color="bg-[#F8B96A]" textDark />
+                <StatCard title="Visitantes (Mês)" value={28} icon={HeartHandshake} color="bg-[#F7E68C]" textDark />
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+                  <div className="flex justify-between items-center mb-6">
+                    <h3 className="text-lg font-bold text-gray-800">Últimos Acolhimentos</h3>
+                    <button onClick={() => setActiveTab('acolhimento')} className="text-sm font-medium text-[#E16124] hover:text-[#AB3335] flex items-center gap-1">
+                      Ver todos <ChevronRight size={16} />
+                    </button>
+                  </div>
+                  <div className="space-y-4">
+                    {acolhimentos.map(ac => (
+                      <div key={ac.id} className="flex items-center justify-between p-4 rounded-xl border border-gray-50 hover:border-[#F8B96A] hover:shadow-sm transition-all bg-gray-50/50">
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 rounded-full bg-[#FFF8E1] text-[#E16124] flex items-center justify-center font-bold">
+                            {ac.nome.charAt(0)}
+                          </div>
+                          <div>
+                            <h4 className="font-semibold text-gray-800">{ac.nome}</h4>
+                            <p className="text-xs text-gray-500">{ac.bairro} • {ac.data}</p>
+                          </div>
+                        </div>
+                        <StatusBadge status={ac.status} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+                  <h3 className="text-lg font-bold text-gray-800 mb-6">Membros por Ministério</h3>
+                  <div className="space-y-4">
+                    {[
+                      { nome: 'Louvor', count: 45, percent: 80 },
+                      { nome: 'Infantil', count: 32, percent: 60 },
+                      { nome: 'Jovens', count: 68, percent: 90 },
+                      { nome: 'Ação Social', count: 15, percent: 30 },
+                    ].map((min, i) => (
+                      <div key={i}>
+                        <div className="flex justify-between text-sm mb-1">
+                          <span className="font-medium text-gray-700">{min.nome}</span>
+                          <span className="text-gray-500">{min.count}</span>
+                        </div>
+                        <div className="w-full bg-gray-100 rounded-full h-2">
+                          <div className="bg-[#AB3335] h-2 rounded-full" style={{ width: `${min.percent}%` }}></div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+
+          const StatCard = ({ title, value, icon: Icon, color, trend, textDark = false }) => (
+            <div className={`${color} rounded-2xl p-6 shadow-md relative overflow-hidden group`}>
+              <div className="absolute top-0 right-0 -mr-4 -mt-4 opacity-10 group-hover:scale-110 transition-transform duration-500">
+                <Icon size={100} />
+              </div>
+              <div className="relative z-10">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className={`text-sm font-medium opacity-90 ${textDark ? 'text-gray-800' : 'text-white'}`}>{title}</h3>
+                  <div className={`p-2 rounded-lg bg-white/20 backdrop-blur-sm ${textDark ? 'text-gray-800' : 'text-white'}`}>
+                    <Icon size={20} />
+                  </div>
+                </div>
+                <div className={`text-3xl font-bold ${textDark ? 'text-gray-900' : 'text-white'}`}>
+                  {value}
+                </div>
+                {trend && (
+                  <div className={`text-sm mt-2 opacity-80 flex items-center gap-1 ${textDark ? 'text-gray-700' : 'text-white'}`}>
+                    <Clock size={14} /> {trend}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+
+          const AcolhimentoView = () => {
+            const [isModalOpen, setIsModalOpen] = useState(false);
+
+            const handleAdd = (e) => {
+              e.preventDefault();
+              const formData = new FormData(e.target);
+              const novo = {
+                id: Date.now(),
+                nome: formData.get('nome'),
+                bairro: formData.get('bairro'),
+                whatsapp: formData.get('whatsapp'),
+                data: new Date().toLocaleDateString('pt-BR'),
+                status: formData.get('primeiraVez') ? 'Novo Convertido' : 'Visitante',
+              };
+              setAcolhimentos([novo, ...acolhimentos]);
+              setIsModalOpen(false);
+              showToast('Acolhimento registrado com sucesso!');
+            };
+
+            return (
+              <div className="space-y-6 animate-in fade-in">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-gray-800">Acolhimento & Integração</h2>
+                    <p className="text-gray-500">Registro de visitantes e pessoas que aceitaram Jesus.</p>
+                  </div>
+                  <button onClick={() => setIsModalOpen(true)} className="bg-[#E16124] hover:bg-[#c9531d] text-white px-5 py-2.5 rounded-xl font-medium transition-colors shadow-sm shadow-[#E16124]/30 flex items-center gap-2">
+                    <UserPlus size={18} /> Novo Registro
+                  </button>
+                </div>
+
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                  <div className="p-4 border-b border-gray-100 flex gap-3 bg-gray-50/50">
+                    <div className="relative flex-1 max-w-md">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <input type="text" placeholder="Buscar por nome ou WhatsApp..." className="w-full pl-10 pr-4 py-2 rounded-lg border border-gray-200 focus:border-[#E16124] focus:ring-1 focus:ring-[#E16124] outline-none" />
+                    </div>
+                    <button className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50 text-gray-600 flex items-center gap-2">
+                      <Filter size={18} /> <span className="hidden sm:inline text-sm font-medium">Filtros</span>
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-gray-50/80 text-gray-500 text-sm border-b border-gray-100">
+                          <th className="px-6 py-4 font-medium">Nome</th>
+                          <th className="px-6 py-4 font-medium">Contato</th>
+                          <th className="px-6 py-4 font-medium">Localidade</th>
+                          <th className="px-6 py-4 font-medium">Data</th>
+                          <th className="px-6 py-4 font-medium">Status</th>
+                          <th className="px-6 py-4 font-medium text-right">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {acolhimentos.map(ac => (
+                          <tr key={ac.id} className="hover:bg-gray-50/50 transition-colors group">
+                            <td className="px-6 py-4">
+                              <div className="font-semibold text-gray-800">{ac.nome}</div>
+                              {ac.idade && <div className="text-xs text-gray-500">{ac.idade} anos</div>}
+                            </td>
+                            <td className="px-6 py-4 text-sm text-gray-600 flex items-center gap-2">
+                              <Phone size={14} className="text-gray-400" /> {ac.whatsapp}
+                            </td>
+                            <td className="px-6 py-4 text-sm text-gray-600">
+                              {ac.bairro}
+                            </td>
+                            <td className="px-6 py-4 text-sm text-gray-600">
+                              {ac.data}
+                            </td>
+                            <td className="px-6 py-4">
+                              <StatusBadge status={ac.status} />
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <button onClick={() => {
+                                showToast('Redirecionando para cadastro de membro...', 'info');
+                                setActiveTab('membros');
+                              }} className="text-xs font-medium bg-[#AB3335]/10 text-[#AB3335] px-3 py-1.5 rounded-lg hover:bg-[#AB3335] hover:text-white transition-colors">
+                                Tornar Membro
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Registro de Acolhimento">
+                  <form onSubmit={handleAdd} className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <Input label="Nome Completo" name="nome" required placeholder="Ex: João da Silva" />
+                      <Input label="WhatsApp" name="whatsapp" required placeholder="(00) 00000-0000" />
+                      <Input label="Endereço" name="endereco" placeholder="Rua, Avenida..." />
+                      <div className="grid grid-cols-2 gap-4">
+                        <Input label="Número" name="numero" placeholder="123" />
+                        <Input label="Bairro" name="bairro" placeholder="Centro" />
+                      </div>
+                      <Input label="Idade" name="idade" type="number" placeholder="Ex: 30" />
+                      <Input label="Nome do Responsável (se menor)" name="responsavel" />
+                    </div>
+
+                    <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-3">
+                      <h3 className="font-semibold text-gray-700 mb-2">Informações Eclesiásticas</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <Checkbox label="Primeira vez aceitando Jesus?" name="primeiraVez" />
+                        <Checkbox label="Já é batizado em outra igreja?" name="batizado" />
+                        <Checkbox label="Já visitou alguma Célula/PG?" name="visitouPg" />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 w-full">
+                      <label className="text-sm font-medium text-gray-700">Observações Gerais</label>
+                      <textarea name="observacoes" rows="3" className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#AB3335] focus:border-[#AB3335] outline-none transition-all w-full shadow-sm resize-none" placeholder="Como nos conheceu? Pedidos de oração..."></textarea>
+                    </div>
+
+                    <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
+                      <button type="button" onClick={() => setIsModalOpen(false)} className="px-5 py-2.5 text-gray-600 font-medium hover:bg-gray-100 rounded-xl transition-colors">
+                        Cancelar
+                      </button>
+                      <button type="submit" className="bg-[#E16124] hover:bg-[#c9531d] text-white px-6 py-2.5 rounded-xl font-medium transition-colors shadow-md">
+                        Salvar Registro
+                      </button>
+                    </div>
+                  </form>
+                </Modal>
+              </div>
+            );
+          };
+
+          const MembrosView = () => {
+            const [isModalOpen, setIsModalOpen] = useState(false);
+
+            const handleAdd = (e) => {
+              e.preventDefault();
+              const formData = new FormData(e.target);
+              const novo = {
+                id: Date.now(),
+                nome: formData.get('nome'),
+                telefone: formData.get('telefone'),
+                ministerio: formData.get('ministerio'),
+                celula: formData.get('celula'),
+                status: formData.get('status') || 'Membro',
+              };
+              setMembros([novo, ...membros]);
+              setIsModalOpen(false);
+              showToast('Membro cadastrado com sucesso!');
+            };
+
+            return (
+              <div className="space-y-6 animate-in fade-in">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-gray-800">Gestão de Membros</h2>
+                    <p className="text-gray-500">Gerencie todos os membros, congregações e status.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => showToast('Iniciando download do relatório PDF...', 'info')} className="bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 px-4 py-2.5 rounded-xl font-medium transition-colors shadow-sm flex items-center gap-2">
+                      <Download size={18} /> Exportar
+                    </button>
+                    <button onClick={() => setIsModalOpen(true)} className="bg-[#AB3335] hover:bg-[#8e292a] text-white px-5 py-2.5 rounded-xl font-medium transition-colors shadow-sm shadow-[#AB3335]/30 flex items-center gap-2">
+                      <UserPlus size={18} /> Novo Membro
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                  <div className="p-4 border-b border-gray-100 flex flex-wrap gap-3 bg-gray-50/50">
+                    <div className="relative flex-1 min-w-[250px]">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <input type="text" placeholder="Buscar membro..." className="w-full pl-10 pr-4 py-2 rounded-lg border border-gray-200 focus:border-[#AB3335] focus:ring-1 focus:ring-[#AB3335] outline-none" />
+                    </div>
+                    <select className="px-3 py-2 border border-gray-200 rounded-lg bg-white text-gray-600 outline-none focus:border-[#AB3335]">
+                      <option value="">Status: Todos</option>
+                      <option value="membro">Ativos</option>
+                      <option value="inativo">Inativos</option>
+                    </select>
+                    <select className="px-3 py-2 border border-gray-200 rounded-lg bg-white text-gray-600 outline-none focus:border-[#AB3335]">
+                      <option value="">Ministério: Todos</option>
+                      <option value="louvor">Louvor</option>
+                      <option value="infantil">Infantil</option>
+                    </select>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-gray-50/80 text-gray-500 text-sm border-b border-gray-100">
+                          <th className="px-6 py-4 font-medium">Nome do Membro</th>
+                          <th className="px-6 py-4 font-medium">Contato</th>
+                          <th className="px-6 py-4 font-medium">Ministério/Célula</th>
+                          <th className="px-6 py-4 font-medium">Status</th>
+                          <th className="px-6 py-4 font-medium text-right">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {membros.map(m => (
+                          <tr key={m.id} className="hover:bg-gray-50/50 transition-colors">
+                            <td className="px-6 py-4">
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-500 font-bold overflow-hidden">
+                                  {m.foto ? <img src={m.foto} alt="" className="w-full h-full object-cover"/> : m.nome.charAt(0)}
+                                </div>
+                                <div>
+                                  <div className="font-semibold text-gray-800">{m.nome}</div>
+                                  <div className="text-xs text-gray-500">{m.estadoCivil}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 text-sm text-gray-600">
+                              {m.telefone}
+                            </td>
+                            <td className="px-6 py-4 text-sm text-gray-600">
+                              <div className="font-medium text-gray-700">{m.ministerio || '-'}</div>
+                              <div className="text-xs text-gray-500">PG: {m.celula || '-'}</div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <StatusBadge status={m.status} />
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <button className="p-2 text-gray-400 hover:text-[#AB3335] hover:bg-[#AB3335]/10 rounded-lg transition-colors inline-flex">
+                                <MoreVertical size={18} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Cadastro Completo de Membro">
+                  <form onSubmit={handleAdd} className="space-y-8">
+                    <div className="space-y-4">
+                      <h3 className="text-lg font-semibold text-[#AB3335] flex items-center gap-2 border-b pb-2">
+                        <Users size={20}/> Dados Pessoais
+                      </h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div className="lg:col-span-2"><Input label="Nome Completo" name="nome" required /></div>
+                        <Input label="Data de Nascimento" name="nascimento" type="date" required />
+                        <Select label="Estado Civil" name="estadoCivil" options={['Solteiro(a)', 'Casado(a)', 'Divorciado(a)', 'Viúvo(a)']} />
+                        <Input label="Nome do Pai" name="pai" />
+                        <Input label="Nome da Mãe" name="mae" />
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      <h3 className="text-lg font-semibold text-[#AB3335] flex items-center gap-2 border-b pb-2">
+                        <MapPin size={20}/> Contato e Endereço
+                      </h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <Input label="Telefone / WhatsApp" name="telefone" required />
+                        <div className="lg:col-span-2"><Input label="Endereço (Rua, Nº)" name="endereco" /></div>
+                        <Input label="Bairro" name="bairro" />
+                        <Input label="CEP" name="cep" />
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      <h3 className="text-lg font-semibold text-[#AB3335] flex items-center gap-2 border-b pb-2">
+                        <Shield size={20}/> Informações Eclesiásticas
+                      </h3>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <Select label="Status Atual" name="status" options={['Membro', 'Novo Convertido', 'Batizado', 'Em acompanhamento', 'Visitante', 'Inativo']} required />
+                        <Input label="Data de Batismo" name="dataBatismo" type="date" />
+                        <Select label="Cargo Ministerial" name="cargo" options={['Membro', 'Líder de Célula', 'Diácono', 'Presbítero', 'Pastor']} />
+                        <Input label="Ministério" name="ministerio" placeholder="Ex: Louvor, Infantil..." />
+                        <Input label="Célula / PG" name="celula" placeholder="Nome da Célula" />
+                        <Input label="Membro Desde" name="membroDesde" type="date" />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-3 pt-6 border-t border-gray-100">
+                      <button type="button" onClick={() => setIsModalOpen(false)} className="px-6 py-2.5 text-gray-600 font-medium hover:bg-gray-100 rounded-xl transition-colors">
+                        Cancelar
+                      </button>
+                      <button type="submit" className="bg-[#AB3335] hover:bg-[#8e292a] text-white px-8 py-2.5 rounded-xl font-medium transition-colors shadow-md text-lg">
+                        Salvar Ficha de Membro
+                      </button>
+                    </div>
+                  </form>
+                </Modal>
+              </div>
+            );
+          };
+
+          const EmConstrucao = ({ titulo }) => (
+            <div className="flex flex-col items-center justify-center py-20 text-center animate-in scale-in-center">
+              <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center text-gray-400 mb-6">
+                <Settings size={48} className="animate-spin-slow" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-800 mb-2">Módulo {titulo}</h2>
+              <p className="text-gray-500 max-w-md">Esta seção da secretaria está sendo desenvolvida com base na nova identidade visual da Igreja Betesda Central.</p>
+            </div>
+          );
+
+          const renderContent = () => {
+            switch (activeTab) {
+              case 'dashboard': return <DashboardView />;
+              case 'acolhimento': return <AcolhimentoView />;
+              case 'membros': return <MembrosView />;
+              default: return <EmConstrucao titulo={menuItems.find(i => i.id === activeTab)?.label} />;
+            }
+          };
+
+          return (
+            <div className="min-h-screen bg-gray-50 flex font-sans text-gray-900">
+              {toast && (
+                <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in">
+                  <div className="bg-white px-6 py-4 rounded-xl shadow-lg border-l-4 border-[#4CAF50] flex items-center gap-3">
+                    <CheckCircle className="text-[#4CAF50]" size={24} />
+                    <span className="font-medium text-gray-800">{toast.msg}</span>
+                  </div>
+                </div>
+              )}
+
+              {isMobileMenuOpen && (
+                <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setIsMobileMenuOpen(false)}></div>
+              )}
+
+              <aside className={`fixed lg:static top-0 left-0 h-full w-72 bg-[#AB3335] text-white z-50 transform transition-transform duration-300 ease-in-out ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} flex flex-col shadow-2xl lg:shadow-none`}>
+                <div className="p-6 flex items-center justify-between lg:justify-center border-b border-white/10">
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="w-16 h-16 bg-[#F8B96A] rounded-full flex items-center justify-center shadow-inner border-4 border-white/20">
+                      <span className="text-2xl font-bold text-[#AB3335]">BC</span>
+                    </div>
+                    <div className="text-center">
+                      <h1 className="font-bold text-lg leading-tight">Igreja Betesda</h1>
+                      <p className="text-xs text-[#F7E68C] uppercase tracking-wider font-semibold">Central</p>
+                    </div>
+                  </div>
+                  <button className="lg:hidden text-white/70 hover:text-white" onClick={() => setIsMobileMenuOpen(false)}>
+                    <X size={24} />
+                  </button>
+                </div>
+
+                <div className="p-4">
+                  <div className="text-xs uppercase font-bold text-white/50 mb-3 px-3 tracking-wider">Secretaria</div>
+                  <nav className="space-y-1">
+                    {menuItems.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activeTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => {
+                            setActiveTab(item.id);
+                            setIsMobileMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
+                            isActive 
+                              ? 'bg-white text-[#AB3335] font-bold shadow-md' 
+                              : 'text-white/80 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          <Icon size={20} className={isActive ? "text-[#E16124]" : "opacity-80"} />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </div>
+
+                <div className="mt-auto p-6 border-t border-white/10">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center font-bold">
+                      AS
+                    </div>
+                    <div className="text-sm">
+                      <div className="font-semibold">Admin Sec</div>
+                      <div className="text-white/60 text-xs">Administrador</div>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+
+              <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+                <header className="bg-white h-20 px-6 flex items-center justify-between border-b border-gray-200 sticky top-0 z-30 shadow-sm">
+                  <div className="flex items-center gap-4">
+                    <button className="lg:hidden text-gray-500 hover:text-[#AB3335]" onClick={() => setIsMobileMenuOpen(true)}>
+                      <Menu size={28} />
+                    </button>
+                    <div className="hidden sm:block">
+                      <h2 className="text-xl font-bold text-[#AB3335]">Secretaria Digital</h2>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    <div className="relative hidden md:block">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <input 
+                        type="text" 
+                        placeholder="Busca rápida..." 
+                        className="pl-10 pr-4 py-2 bg-gray-100 border-transparent rounded-full text-sm focus:bg-white focus:border-[#F8B96A] focus:ring-2 focus:ring-[#F8B96A]/20 transition-all outline-none w-64"
+                      />
+                    </div>
+                    <button className="relative p-2 text-gray-500 hover:bg-gray-100 rounded-full transition-colors">
+                      <FileText size={22} />
+                      <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-[#E16124] rounded-full border-2 border-white"></span>
+                    </button>
+                  </div>
+                </header>
+
+                <div className="flex-1 overflow-auto p-4 md:p-6 lg:p-8">
+                  <div className="max-w-7xl mx-auto">
+                    {renderContent()}
+                  </div>
+                </div>
+              </main>
+            </div>
+          );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
